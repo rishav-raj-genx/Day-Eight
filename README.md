@@ -1,47 +1,15 @@
-# Forge Hello World
+# Day Eight
 
-This project contains a Forge app written in Javascript that displays `Hello World!` in a Jira issue panel. 
+Find the first case where the old and new rules disagree.
 
-See [developer.atlassian.com/platform/forge/](https://developer.atlassian.com/platform/forge) for documentation and tutorials explaining Forge.
+Native Forge UI Kit issue panel for Jira Cloud. Rules in a bounded Acceptance checks description block are compared with explicitly reviewed observations. The app computes missing checks; it does not execute your application or edit Jira content.
 
-## Requirements
+## Development
 
-See [Set up Forge](https://developer.atlassian.com/platform/forge/set-up-forge/) for instructions to get set up.
+Use Node 24 LTS and pnpm. Install with `pnpm install --frozen-lockfile`, then run `pnpm typecheck` and `pnpm test`. Run `forge lint` and `forge deploy --non-interactive --environment development` from this app root using an authorized Forge CLI session. Forge bundles the native UI Kit resource during deployment; there is no separate frontend build command.
 
-## Quick start
+The UI lives in `src/frontend`, pure comparisons in `src/domain`, and user-scoped Jira access and Forge KVS reviews in `src/server`. Sample preview is nonpersistent and uses illustrative synthetic observations. Copy controls expose selectable text for the system copy command. The native range chart and exact interval table replace a custom SVG to comply with the UI Kit requirement.
 
-- Install top-level dependencies:
-```
-npm install
-```
+Scopes: `read:jira-work` and `storage:app`. No external backend, model calls or analytics. Development and production deployments are separate.
 
-- Install dependencies inside of the `static/hello-world` directory:
-```
-npm install
-```
-
-- Modify your app by editing the files in `static/hello-world/src/`.
-
-- Build your app (inside of the `static/hello-world` directory):
-```
-npm run build
-```
-
-- Deploy your app by running:
-```
-forge deploy
-```
-
-- Install your app in an Atlassian site by running:
-```
-forge install
-```
-
-### Notes
-- Use the `forge deploy` command when you want to persist code changes.
-- Use the `forge install` command when you want to install the app on a new site.
-- Once the app is installed on a site, the site picks up the new app changes you deploy without needing to rerun the install command.
-
-## Support
-
-See [Get help](https://developer.atlassian.com/platform/forge/get-help/) for how to get help and provide feedback.
+Based on the Atlassian Forge issue-panel scaffold. Detailed judge instructions and release validation are prepared in Phase E.

@@ -16,6 +16,14 @@ const resolver = new Resolver();
 const jira = new ForgeJiraAdapter();
 const kvs = new ForgeKvsAdapter();
 
+resolver.define('loadReviewPanel', async (req) =>
+  loadIssueReviewState(extractTrustedContext(req), jira, kvs));
+
+resolver.define('trySample', async () => {
+  const { sampleReview } = await import('./server/sample');
+  return sampleReview();
+});
+
 resolver.define('getIssueSummary', async (req) => {
   const ctx = extractTrustedContext(req);
   const state = await loadIssueReviewState(ctx, jira, kvs);

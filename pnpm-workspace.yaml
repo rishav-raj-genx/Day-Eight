@@ -1,6 +1,5 @@
 packages:
   - '.'
-  - 'static/hello-world'
 
 allowBuilds:
   core-js: false
