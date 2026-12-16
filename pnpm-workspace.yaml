@@ -1,0 +1,8 @@
+packages:
+  - '.'
+  - 'static/hello-world'
+
+allowBuilds:
+  core-js: false
+  core-js-pure: false
+  iframe-resizer: false
