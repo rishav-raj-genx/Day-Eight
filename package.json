@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@forge/api": "8.6.1-next.1",
+    "@forge/kvs": "^2.1.4",
     "@forge/resolver": "2.0.2"
   }
 }

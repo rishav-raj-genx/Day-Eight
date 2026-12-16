@@ -1,90 +1,101 @@
 import Resolver from '@forge/resolver';
-import api, { route } from '@forge/api';
-import { parseJiraDescription } from './domain/parse';
+import {
+  extractTrustedContext,
+  ForgeJiraAdapter,
+  ForgeKvsAdapter
+} from './server/forgeAdapters';
+import {
+  clearIssueReviews,
+  loadIssueReviewState,
+  rebaselineRule,
+  recordBaseline,
+  recordCheck
+} from './server/reviewService';
 
 const resolver = new Resolver();
+const jira = new ForgeJiraAdapter();
+const kvs = new ForgeKvsAdapter();
 
 resolver.define('getIssueSummary', async (req) => {
-  const issueCtx = req?.context?.extension?.issue;
-  const issueId = issueCtx?.id;
-  const issueKey = issueCtx?.key;
+  const ctx = extractTrustedContext(req);
+  const state = await loadIssueReviewState(ctx, jira, kvs);
+  if (state.status !== 'ok') {
+    return state;
+  }
 
-  if (!issueId || !issueKey) {
+  if (state.parseStatus === 'empty') {
     return {
-      status: 'no_context',
-      message: 'Jira issue context is unavailable in this request.'
+      ...state,
+      status: 'no_description',
+      rowCount: 0,
+      issues: state.parseIssues ?? []
     };
   }
 
-  try {
-    const res = await api
-      .asUser()
-      .requestJira(route`/rest/api/3/issue/${issueId}?fields=description,updated`);
+  const activeRules = (state.rules ?? [])
+    .filter((r) => r.currentRule !== null)
+    .map((r) => r.currentRule);
 
-    if (res.status === 401) {
-      return {
-        status: 'consent_required',
-        issueKey,
-        message: 'Authorization is required to read this Jira issue.'
-      };
-    }
-    if (res.status === 403 || res.status === 404) {
-      return {
-        status: 'no_access',
-        issueKey,
-        message: 'You do not have permission to view this issue.'
-      };
-    }
-    if (res.status === 429) {
-      return {
-        status: 'throttled',
-        issueKey,
-        retryAfter: res.headers?.get?.('retry-after') || null,
-        message: 'Jira rate limit reached. Retry shortly.'
-      };
-    }
-    if (!res.ok) {
-      return {
-        status: 'network_error',
-        issueKey,
-        httpStatus: res.status,
-        message: `Jira returned HTTP ${res.status}.`
-      };
-    }
+  return {
+    ...state,
+    rowCount: activeRules.length,
+    issues: state.parseIssues ?? [],
+    reviewViews: state.rules ?? [],
+    rules: activeRules
+  };
+});
 
-    const data = await res.json();
-    const fields = data?.fields || {};
-    const description = fields.description || null;
-    const updated = fields.updated || null;
+resolver.define('recordBaseline', async (req) => {
+  const ctx = extractTrustedContext(req);
+  const payload = req?.payload || {};
+  return recordBaseline(ctx, jira, kvs, {
+    ruleId: payload.ruleId,
+    expectedGeneration: payload.expectedGeneration,
+    expectedRevision: payload.expectedRevision,
+    viewedDigest: payload.viewedDigest,
+    operationId: payload.operationId,
+    evidenceRef: payload.evidenceRef,
+    observations: payload.observations
+  });
+});
 
-    if (!description) {
-      return {
-        status: 'no_description',
-        issueKey,
-        updated,
-        hasSection: false,
-        rowCount: 0
-      };
-    }
+resolver.define('recordCheck', async (req) => {
+  const ctx = extractTrustedContext(req);
+  const payload = req?.payload || {};
+  return recordCheck(ctx, jira, kvs, {
+    ruleId: payload.ruleId,
+    expectedGeneration: payload.expectedGeneration,
+    expectedRevision: payload.expectedRevision,
+    viewedDigest: payload.viewedDigest,
+    operationId: payload.operationId,
+    input: payload.input,
+    observedResult: payload.observedResult,
+    evidenceRef: payload.evidenceRef,
+    synthetic: payload.synthetic
+  });
+});
 
-    const parsed = parseJiraDescription(description);
-    return {
-      status: 'ok',
-      issueKey,
-      updated,
-      hasSection: parsed.hasSection,
-      rowCount: parsed.rules.length,
-      parseStatus: parsed.status,
-      rules: parsed.rules,
-      issues: parsed.issues
-    };
-  } catch (err) {
-    return {
-      status: 'network_error',
-      issueKey,
-      message: err instanceof Error ? err.message : 'Unable to reach Jira.'
-    };
-  }
+resolver.define('rebaselineRule', async (req) => {
+  const ctx = extractTrustedContext(req);
+  const payload = req?.payload || {};
+  return rebaselineRule(ctx, jira, kvs, {
+    ruleId: payload.ruleId,
+    expectedGeneration: payload.expectedGeneration,
+    expectedRevision: payload.expectedRevision,
+    viewedDigest: payload.viewedDigest,
+    operationId: payload.operationId,
+    evidenceRef: payload.evidenceRef
+  });
+});
+
+resolver.define('clearIssueReviews', async (req) => {
+  const ctx = extractTrustedContext(req);
+  const payload = req?.payload || {};
+  return clearIssueReviews(ctx, jira, kvs, {
+    expectedGeneration: payload.expectedGeneration,
+    operationId: payload.operationId,
+    confirmClear: payload.confirmClear
+  });
 });
 
 export const handler = resolver.getDefinitions();
