@@ -35,6 +35,33 @@ const preStyle = {
 
 function App() {
   const [state, setState] = useState({ loading: true, data: null, error: null });
+  const [copyFeedback, setCopyFeedback] = useState(null);
+
+  const copyWithFallback = useCallback(async (text) => {
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(text);
+        setCopyFeedback('Copied');
+        return;
+      }
+    } catch (_) {
+      // Fall through to selectable-text fallback when clipboard API is blocked in iframe
+    }
+    try {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.setAttribute('readonly', '');
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(textarea);
+      setCopyFeedback(ok ? 'Copied' : 'Select and copy the text below');
+    } catch (_) {
+      setCopyFeedback('Select and copy the text below');
+    }
+  }, []);
 
   const loadSummary = useCallback(async () => {
     setState((prev) => ({ ...prev, loading: true, error: null }));
@@ -139,11 +166,27 @@ function App() {
 
       {(!data.hasSection || data.rowCount === 0) && (
         <div style={cardStyle}>
-          <strong>No acceptance checks found in description</strong>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <strong>No acceptance checks found in description</strong>
+            <button type="button" onClick={() => copyWithFallback(SAMPLE_BLOCK)}>
+              Copy example
+            </button>
+          </div>
+          {copyFeedback && (
+            <div style={{ fontSize: '12px', color: '#0052CC', marginTop: '4px' }}>
+              {copyFeedback}
+            </div>
+          )}
           <p style={{ margin: '6px 0' }}>
             Paste this block into the Jira issue description and save to track rules:
           </p>
-          <pre style={preStyle}>{SAMPLE_BLOCK}</pre>
+          <textarea
+            readOnly
+            value={SAMPLE_BLOCK}
+            rows={4}
+            onFocus={(e) => e.target.select()}
+            style={{ ...preStyle, width: '100%', boxSizing: 'border-box', fontFamily: 'monospace' }}
+          />
         </div>
       )}
     </div>

@@ -4,12 +4,18 @@
   "main": "index.js",
   "license": "MIT",
   "private": true,
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "tsc -p tsconfig.test.json && node --test dist/test/tests/*.test.js"
+  },
   "devDependencies": {
+    "@types/node": "^26.6.12",
     "eslint": "^8.56.0",
-    "eslint-plugin-react-hooks": "^4.6.0"
+    "eslint-plugin-react-hooks": "^4.6.0",
+    "typescript": "^7.0.2"
   },
   "dependencies": {
-    "@forge/resolver": "2.0.2",
-    "@forge/api": "8.6.1-next.1"
+    "@forge/api": "8.6.1-next.1",
+    "@forge/resolver": "2.0.2"
   }
 }
