@@ -106,6 +106,7 @@ export interface RuleExample {
   evidenceRef: string;
   observedAt: string;
   ruleRevision: string;
+  ruleDigest?: string;
   synthetic?: boolean;
 }
 

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import ForgeReconciler, {
-  Box, Button, CodeBlock, DynamicTable, Heading, Inline, Label, SectionMessage,
+  Box, Button, Checkbox, CodeBlock, DynamicTable, Heading, Inline, Label, SectionMessage,
   Select, Spinner, Stack, Text, TextArea, Textfield, useProductContext,
   HorizontalStackBarChart
 } from '@forge/react';
@@ -100,10 +100,13 @@ function RuleCard({ view, state, disabled, refresh, report }: RuleCardProps) {
         rows={intervals.map(interval => ({ key: String(interval.start), cells: [interval.start, interval.end, String(interval.oldResult), String(interval.newResult), interval.firstInput].map(content => ({ content })) }))} />}
       {examples.length > 0 && <DynamicTable caption="Previously observed examples — not fresh test runs" head={{ cells: ['Input', 'Observed', 'Reference', 'Observed at'].map(content => ({ content })) }}
         rows={examples.map(example => ({ key: example.id, cells: [example.input, String(example.observedResult), example.evidenceRef, example.observedAt].map(content => ({ content })) }))} />}
-      {(view.storedRevision?.candidateChecks.length ?? 0) > 0 && <DynamicTable caption="Reviewer-entered checks for this change" head={{ cells: ['Input', 'Observed', 'Reference', 'Observed at'].map(content => ({ content })) }}
+      {(view.storedRevision?.candidateChecks.length ?? 0) > 0 && <DynamicTable caption="Recorded checks — earlier snapshots may be historical" head={{ cells: ['Input', 'Observed', 'Reference', 'Observed at'].map(content => ({ content })) }}
         rows={view.storedRevision?.candidateChecks.map(example => ({ key: example.id, cells: [example.input, String(example.observedResult), example.evidenceRef, example.observedAt].map(content => ({ content })) }))} />}
       {view.storedRevision && <Text>{`Reviewed by ${view.storedRevision.reviewedBy} at ${view.storedRevision.reviewedAt}. Reference: ${view.storedRevision.evidenceRef}`}</Text>}
-      {view.testCard && <CodeBlock language="text" text={view.testCard.givenWhenThen} />}
+      {view.testCard && <Stack space="space.100">
+        <CodeBlock language="text" text={view.testCard.givenWhenThen} />
+        <CopyText label="Copy JSON test vector" value={JSON.stringify(view.testCard.jsonVector, null, 2)} />
+      </Stack>}
       {view.replay && view.replay.untestedIntervals.length > 0 && <Text>{`Untested intervals: ${view.replay.untestedIntervals.map(range => `${range.start}–${range.end}`).join(', ')}. Recording one direction does not test every input.`}</Text>}
       <CopyText label="Copy review note" value={reviewNote(view)} />
       {!disabled && view.currentRule && view.status !== 'Check meaning' && view.status !== 'Unavailable' && <Stack space="space.100">
@@ -148,6 +151,39 @@ function AuthoringHelper() {
     <Button onClick={() => { try { setOutput(authorRule(id, label, variable, operator, threshold)); }
       catch (error: unknown) { setOutput(error instanceof Error ? error.message : 'Invalid rule.'); } }}>Build line</Button>
     {output && <CodeBlock language="text" text={output} />}
+  </Stack>;
+}
+
+interface ResetReviewsProps {
+  generation: number;
+  refresh: () => Promise<void>;
+  report: (message: string) => void;
+}
+function ResetReviews({ generation, refresh, report }: ResetReviewsProps) {
+  const [confirmed, setConfirmed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const operation = useRef(crypto.randomUUID());
+  const lock = useRef(false);
+  const clear = async (): Promise<void> => {
+    if (!confirmed || lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    try {
+      const result = unwrap(await invoke<MutationResult>('clearIssueReviews', {
+        expectedGeneration: generation, operationId: operation.current, confirmClear: true
+      }));
+      report(result.message);
+      await refresh();
+    } catch (error: unknown) {
+      report(error instanceof Error ? error.message : 'Unable to clear reviews. Refresh and retry.');
+    } finally { lock.current = false; setBusy(false); }
+  };
+  return <Stack space="space.100">
+    <Heading as="h3">Reset synthetic review data</Heading>
+    <Text>Use only on a synthetic issue. This hides this issue's saved reviews and invalidates old forms. Earlier records remain in Forge storage; this is not permanent erasure. Jira content is unchanged.</Text>
+    <Checkbox label="I confirm this issue's app review records should be reset" isChecked={confirmed}
+      onChange={event => setConfirmed(event.target.checked === true)} isDisabled={busy} />
+    <Button isDisabled={!confirmed || busy} onClick={() => void clear()}>Reset this issue's reviews</Button>
   </Stack>;
 }
 
@@ -211,6 +247,8 @@ function App() {
         disabled={sample || loading || !active.canEdit || active.parseStatus !== 'ok'} refresh={refresh} report={setNotice} />)}
       {!active.canEdit && !sample && <Text>Read only. Jira Edit Issues permission is required to record reviews.</Text>}
       {active.retentionNotice && <Text>{active.retentionNotice}</Text>}
+      {!sample && active.canEdit && active.generation !== undefined && <ResetReviews
+        key={`${active.issueId}-${active.generation}`} generation={active.generation} refresh={refresh} report={setNotice} />}
     </Stack>}
     <Heading as="h3">Start with your Jira description</Heading>
     <Text>Copy the example into the normal Jira description editor, save, then Refresh from Jira. Record actual observations and a short evidence reference. Edit one condition in Jira to find a missing check.</Text>

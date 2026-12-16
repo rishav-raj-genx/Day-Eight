@@ -163,7 +163,7 @@ async function loadRuleViewsForIssue(
     if (!currentRule && !storedRevision) {
       continue;
     }
-    if (parsed.status === 'invalid' && storedRevision) {
+    if (parsed.status !== 'ok' && storedRevision) {
       views.push(evaluateRuleReview(null, storedRevision, { unavailable: true }));
     } else {
       views.push(evaluateRuleReview(currentRule, storedRevision));
@@ -739,7 +739,8 @@ export async function rebaselineRule(
     }
   } else if (comparison.status === 'meaning_changed') {
     const hasMatchingCheck = pre.storedRevision.candidateChecks.some(
-      (c) => c.observedResult !== null && c.observedResult === evaluateRule(pre.currentRule, c.input)
+      (c) => c.ruleDigest === computeRuleDigest(pre.currentRule) &&
+        c.observedResult !== null && c.observedResult === evaluateRule(pre.currentRule, c.input)
     );
     if (!hasMatchingCheck) {
       return {
@@ -753,7 +754,8 @@ export async function rebaselineRule(
   const mergedExamples = [
     ...pre.storedRevision.examples,
     ...pre.storedRevision.candidateChecks.filter(
-      (c) => c.observedResult !== null && c.observedResult === evaluateRule(pre.currentRule, c.input)
+      (c) => c.ruleDigest === computeRuleDigest(pre.currentRule) &&
+        c.observedResult !== null && c.observedResult === evaluateRule(pre.currentRule, c.input)
     )
   ].slice(-MAX_EXAMPLES_PER_RULE);
 

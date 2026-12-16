@@ -608,3 +608,68 @@ test('C4 proof: demo refund-policy harness exposes old implementation at day 8, 
   assert.equal(shipFinal.storedRevision?.revision, 1);
   assert.equal(shipFinal.storedRevision?.evidenceRef, 'QA-SHIP-1');
 });
+
+test('E1 unavailable reads, missing sections, malformed rules and uncertain permission fail closed', async () => {
+  const jira = new MockJiraPort();
+  const kvs = new InMemoryKvs();
+  const valid = { status: 'ok' as const, description: makeAdf(SAMPLE_LINES_V1), updated: '2026-12-16T00:00:00Z' };
+  jira.setIssue('10001', valid);
+  jira.setPerm('10001', { status: 'ok', canEdit: true });
+  const initial = await loadIssueReviewState(ctxIssue1, jira, kvs);
+  const digest = initial.rules!.find(r => r.ruleId === 'RET')!.currentDigest!;
+  const baseline = await recordBaseline(ctxIssue1, jira, kvs, {
+    ruleId: 'RET', expectedGeneration: 1, expectedRevision: 0, viewedDigest: digest,
+    operationId: 'e1-baseline', evidenceRef: 'SYNTHETIC',
+    observations: [{ input: 7, observedResult: true }, { input: 31, observedResult: false }]
+  });
+  assert.equal(baseline.status, 'ok');
+  for (const lines of [[], ['Unrelated description'],
+    ['Acceptance checks', 'RET | Refund allowed | age_days <= 7', 'RET | Refund allowed | age_days <= 30', 'End checks'],
+    ['Acceptance checks', 'RET | Refund allowed | age_days <= 7 and x > 2', 'End checks']]) {
+    jira.setIssue('10001', { ...valid, description: makeAdf(lines) });
+    const state = await loadIssueReviewState(ctxIssue1, jira, kvs);
+    assert.equal(state.rules!.find(r => r.ruleId === 'RET')!.status, 'Unavailable');
+    assert.equal(state.rules!.find(r => r.ruleId === 'RET')!.testCard, null);
+  }
+  jira.setIssue('10001', { ...valid, description: makeAdf(['Acceptance checks', 'SHIP | Free shipping | basket_cents >= 5000', 'End checks']) });
+  assert.equal((await loadIssueReviewState(ctxIssue1, jira, kvs)).rules!.find(r => r.ruleId === 'RET')!.status, 'Removed');
+  jira.setIssue('10001', { status: 'network_error', message: 'Synthetic read failure' });
+  const before = kvs.getCalls;
+  const failed = await loadIssueReviewState(ctxIssue1, jira, kvs);
+  assert.equal(failed.status, 'network_error');
+  assert.equal(failed.rules, undefined);
+  assert.equal(kvs.getCalls, before);
+  jira.setIssue('10001', valid);
+  jira.setPerm('10001', { status: 'unknown', message: 'Synthetic permission failure' });
+  assert.equal((await loadIssueReviewState(ctxIssue1, jira, kvs)).canEdit, false);
+  assert.equal((await recordCheck(ctxIssue1, jira, kvs, {
+    ruleId: 'RET', expectedGeneration: 1, expectedRevision: 1, viewedDigest: digest,
+    operationId: 'e1-denied', evidenceRef: 'SYNTHETIC', input: 7, observedResult: true
+  })).status, 'denied');
+});
+
+test('E1 an observation for one edited predicate cannot approve a later predicate with the same answer', async () => {
+  const jira = new MockJiraPort();
+  const kvs = new InMemoryKvs();
+  const setThreshold = (threshold: number): void => jira.setIssue('10001', {
+    status: 'ok', description: makeAdf(['Acceptance checks',
+      `RET | Refund allowed | age_days <= ${threshold}`, 'End checks']), updated: `synthetic-${threshold}`
+  });
+  jira.setPerm('10001', { status: 'ok', canEdit: true });
+  setThreshold(7);
+  const initial = (await loadIssueReviewState(ctxIssue1, jira, kvs)).rules![0];
+  await recordBaseline(ctxIssue1, jira, kvs, { ruleId: 'RET', expectedGeneration: 1,
+    expectedRevision: 0, viewedDigest: initial.currentDigest!, operationId: 'e1-revision-base',
+    evidenceRef: 'SYNTHETIC', observations: [{ input: 7, observedResult: true }] });
+  setThreshold(30);
+  const thirty = (await loadIssueReviewState(ctxIssue1, jira, kvs)).rules![0];
+  await recordCheck(ctxIssue1, jira, kvs, { ruleId: 'RET', expectedGeneration: 1,
+    expectedRevision: 1, viewedDigest: thirty.currentDigest!, operationId: 'e1-thirty-check',
+    evidenceRef: 'SYNTHETIC-30', input: 8, observedResult: true });
+  setThreshold(20);
+  const twenty = (await loadIssueReviewState(ctxIssue1, jira, kvs)).rules![0];
+  assert.equal(twenty.directionCoverage?.readyToRebaseline, false);
+  const result = await rebaselineRule(ctxIssue1, jira, kvs, { ruleId: 'RET', expectedGeneration: 1,
+    expectedRevision: 2, viewedDigest: twenty.currentDigest!, operationId: 'e1-twenty-approve', evidenceRef: 'SYNTHETIC-20' });
+  assert.equal(result.status, 'validation_error');
+});

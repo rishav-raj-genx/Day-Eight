@@ -76,7 +76,7 @@ export interface RuleReviewView {
 }
 
 function normalizeLabel(label: string): string {
-  return label.trim().replace(/\s+/g, ' ').toLowerCase();
+  return label.trim().replace(/\s+/g, ' ');
 }
 
 export function canonicalExpression(rule: Pick<ParsedRule, 'variable' | 'operator' | 'threshold'>): string {
@@ -181,7 +181,8 @@ export function validateExampleObservation(
     evidenceRef: cleanRef,
     observedAt,
     ruleRevision,
-    synthetic
+    synthetic,
+    ruleDigest: computeRuleDigest(rule)
   };
 }
 
@@ -200,7 +201,7 @@ export function computeDirectionCoverage(
 
   const latestByInput = new Map<number, RuleExample>();
   for (const check of candidateChecks) {
-    if (check.observedResult !== null) {
+    if (check.observedResult !== null && check.ruleDigest === computeRuleDigest(currentRule)) {
       latestByInput.set(check.input, check);
     }
   }

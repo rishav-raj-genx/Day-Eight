@@ -12,4 +12,6 @@ The UI lives in `src/frontend`, pure comparisons in `src/domain`, and user-scope
 
 Scopes: `read:jira-work` and `storage:app`. No external backend, model calls or analytics. Development and production deployments are separate.
 
-Based on the Atlassian Forge issue-panel scaffold. Detailed judge instructions and release validation are prepared in Phase E.
+Start with the [judge guide](docs/judge-guide.md) for installation, the two pasteable examples, recording observations and resetting synthetic reviews. The [evaluation](docs/evaluation.md) records exact tested claims and limits. No bonus integration is selected.
+
+MIT licensed. Based on the Atlassian Forge issue-panel scaffold; developed by Rishav Raj with Codex assistance. See [LICENSE](LICENSE).

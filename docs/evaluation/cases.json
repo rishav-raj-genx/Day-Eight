@@ -1,0 +1,32 @@
+{
+  "frozenBeforeRun": "2026-12-16",
+  "scope": "Synthetic whole-number rules; expected ranges authored independently of engine output",
+  "pairs": [
+    {"id":"refund", "old":"<= 7", "current":"<= 30", "ranges":[[8,30,false,true]]},
+    {"id":"carry-on", "old":"< 8000", "current":"<= 8000", "ranges":[[8000,8000,false,true]]},
+    {"id":"stricter-lower", "old":">= 5000", "current":">= 7500", "ranges":[[5000,7499,true,false]]},
+    {"id":"equivalent-upper", "old":"<= 7", "current":"< 8", "ranges":[]},
+    {"id":"equivalent-lower", "old":"> 0", "current":">= 1", "ranges":[]},
+    {"id":"equality", "old":"== 2", "current":"== 4", "ranges":[[2,2,true,false],[4,4,false,true]]},
+    {"id":"inequality", "old":"!= 2", "current":"!= 4", "ranges":[[2,2,false,true],[4,4,true,false]]},
+    {"id":"zero-endpoint", "old":"< 0", "current":"<= 0", "ranges":[[0,0,false,true]]},
+    {"id":"maximum-endpoint", "old":"> 1000000", "current":">= 1000000", "ranges":[[1000000,1000000,false,true]]},
+    {"id":"domain-equivalent", "old":"<= 1000000", "current":">= 0", "ranges":[]},
+    {"id":"strict-upper", "old":"<= 7", "current":"< 7", "ranges":[[7,7,true,false]]},
+    {"id":"empty-to-zero", "old":"> 1000000", "current":"== 0", "ranges":[[0,0,false,true]]}
+  ],
+  "structural": [
+    {"id":"reordered", "expected":"Reviewed"},
+    {"id":"duplicate", "expected":"Unavailable"},
+    {"id":"deleted", "expected":"Removed"},
+    {"id":"renamed-unit", "expected":"Check meaning"},
+    {"id":"unsupported", "expected":"Unavailable"},
+    {"id":"missing-field", "expected":"network_error"},
+    {"id":"failed-read", "expected":"network_error"},
+    {"id":"stale-writer", "expected":"stale_conflict"},
+    {"id":"concurrent-reviewers", "expected":["ok","stale_conflict"]},
+    {"id":"saved-distinction", "expected":"Changed · prior example catches it"},
+    {"id":"unknown-permission", "expected":"denied"},
+    {"id":"missing-section", "expected":"Unavailable"}
+  ]
+}

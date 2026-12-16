@@ -1,6 +1,6 @@
 import api, { route } from '@forge/api';
 import kvs, { ForgeKvsAPIError } from '@forge/kvs';
-import { AdfDocument } from '../domain/types';
+import { decodeJiraIssue } from './jiraResponse';
 import {
   JiraIssueReadResult,
   JiraPermissionResult,
@@ -88,18 +88,8 @@ export class ForgeJiraAdapter implements JiraPort {
         };
       }
 
-      const data = (await res.json()) as {
-        fields?: {
-          description?: AdfDocument | null;
-          updated?: string | null;
-        };
-      };
-
-      return {
-        status: 'ok',
-        description: data?.fields?.description ?? null,
-        updated: data?.fields?.updated ?? null
-      };
+      const data: unknown = await res.json();
+      return decodeJiraIssue(data);
     } catch (err) {
       return {
         status: 'network_error',
