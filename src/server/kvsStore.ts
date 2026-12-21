@@ -190,11 +190,11 @@ export async function writeNextRuleRevision(
   }
 }
 
-export async function listRegisteredRuleIds(
+async function readRegistrySlots(
   kvs: KvsPort,
   scope: string,
   generation: number
-): Promise<string[]> {
+): Promise<Array<RuleRegistryEntry | undefined>> {
   const highestSlot = await findHighestContiguousIndex(
     async (slot) =>
       (await kvs.get<RuleRegistryEntry>(regKey(scope, generation, slot))) !== undefined,
@@ -205,11 +205,19 @@ export async function listRegisteredRuleIds(
     return [];
   }
 
-  const entries = await Promise.all(
+  return Promise.all(
     Array.from({ length: highestSlot }, (_, idx) =>
       kvs.get<RuleRegistryEntry>(regKey(scope, generation, idx + 1))
     )
   );
+}
+
+export async function listRegisteredRuleIds(
+  kvs: KvsPort,
+  scope: string,
+  generation: number
+): Promise<string[]> {
+  const entries = await readRegistrySlots(kvs, scope, generation);
   const ids = new Set<string>();
   for (const entry of entries) {
     if (entry?.ruleId) {
@@ -225,28 +233,36 @@ export async function ensureRuleRegistered(
   generation: number,
   ruleId: string
 ): Promise<void> {
-  for (let attempt = 0; attempt < 6; attempt += 1) {
-    const existingIds = await listRegisteredRuleIds(kvs, scope, generation);
-    if (existingIds.includes(ruleId)) {
-      return;
-    }
-    const highestSlot = await findHighestContiguousIndex(
-      async (slot) =>
-        (await kvs.get<RuleRegistryEntry>(regKey(scope, generation, slot))) !== undefined,
-      1,
-      MAX_REGISTRY_SLOTS
-    );
-    const nextSlot = highestSlot + 1;
-    if (nextSlot > MAX_REGISTRY_SLOTS) {
-      return;
-    }
+  // Derive the next physical slot from the same snapshot we checked for this ID.
+  // Older generations may contain duplicate IDs, so a unique ID count is unsafe.
+  const slots = await readRegistrySlots(kvs, scope, generation);
+  if (slots.some(entry => entry?.ruleId === ruleId)) {
+    return;
+  }
+
+  for (let slot = slots.length + 1; slot <= MAX_REGISTRY_SLOTS; slot += 1) {
+    const key = regKey(scope, generation, slot);
     try {
-      await kvs.set(regKey(scope, generation, nextSlot), { ruleId }, { keyPolicy: 'FAIL_IF_EXISTS' });
+      await kvs.set(key, { ruleId }, { keyPolicy: 'FAIL_IF_EXISTS' });
       return;
     } catch (err) {
       if (!(err instanceof KeyAlreadyExistsError)) {
         throw err;
       }
+      // Another writer claimed this immutable slot. Reuse it for the same rule
+      // or compete for the next slot only after verifying the winner.
+      const winner = await kvs.get<RuleRegistryEntry>(key);
+      if (!winner?.ruleId) {
+        throw err;
+      }
+      if (winner.ruleId === ruleId) {
+        return;
+      }
     }
   }
+
+  // Without a registry entry a saved review would disappear on rule removal.
+  throw new CapacityExceededError(
+    `All ${MAX_REGISTRY_SLOTS} rule registration slots for this issue are in use. Use a new issue for additional rules.`
+  );
 }

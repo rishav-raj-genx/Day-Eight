@@ -41,3 +41,13 @@ E1 uncovered and fixed three failures. A new regression reproduced stale evidenc
 The independent refund demonstration implementations both pass 7=true and 31=false. Passing the exported day-8 vector to the fixed adapter makes the seven-day implementation fail the new true expectation, and the thirty-day implementation pass. This executes local demonstration code, not a customer application. Saved Jira observations are human-reported evidence.
 
 23 named tests pass, including parser, presentation, export, service authorization, concurrency simulation and the real sample adapter. This is a compact regression set, not a production security audit or a user study. No time-saving, field-denied real-account, real multi-user race, independent external-install or full-domain application correctness claim is made. See the private release record for live-site proof and remaining release checks.
+
+## Maintenance checks · 21 December 2026
+
+The original 23 tests above are unchanged. Three additional regression tests cover two limits that the earlier evaluation missed.
+
+- The authoring helper now accepts a trimmed 80-character outcome and rejects 81 characters before generating a line.
+- With 31 registrations, two different IDs compete for the last slot. Exactly one approval succeeds. The other reports capacity, retains no baseline, and can be retried without overwriting the winner. All 32 approved IDs remain visible on removal.
+- Concurrent registration of 12 IDs twice consumes only 12 slots. The remaining 20 slots are available. A full generation still recognizes existing IDs and a fresh generation can accept a new ID.
+
+Storage contention is simulated using the in-memory KVS port. The fix prevents new unregistered baselines. It does not reconstruct IDs missing from a previous registry. If an older review is absent from the removed list, restore the original row with its exact ID to inspect the saved snapshot before making a new decision.

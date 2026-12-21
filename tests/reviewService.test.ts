@@ -16,11 +16,13 @@ import {
 import {
   clearIssueReviews,
   loadIssueReviewState,
+  type MutationResult,
   rebaselineRule,
   recordBaseline,
   recordCheck,
   STALE_REVIEW_MESSAGE
 } from '../src/server/reviewService';
+import { ensureRuleRegistered, listRegisteredRuleIds } from '../src/server/kvsStore';
 import { runVectorAgainstDemoService } from '../examples/refund-policy/adapter';
 
 function makeAdf(lines: string[]): AdfDocument {
@@ -672,4 +674,65 @@ test('E1 an observation for one edited predicate cannot approve a later predicat
   const result = await rebaselineRule(ctxIssue1, jira, kvs, { ruleId: 'RET', expectedGeneration: 1,
     expectedRevision: 2, viewedDigest: twenty.currentDigest!, operationId: 'e1-twenty-approve', evidenceRef: 'SYNTHETIC-20' });
   assert.equal(result.status, 'validation_error');
+});
+
+test('C3 only one new ID can take the final registry slot and every approved removal remains visible', async () => {
+  const kvs = new InMemoryKvs();
+  const jira = new MockJiraPort();
+  jira.setPerm(ctxIssue1.issueId, { status: 'ok', canEdit: true });
+
+  function setRows(...ids: string[]): void {
+    jira.setIssue(ctxIssue1.issueId, {
+      status: 'ok',
+      description: makeAdf(['Acceptance checks', ...ids.map(id => `${id} | Allowed | age_days <= 7`), 'End checks']),
+      updated: '2026-12-21T10:00:00Z'
+    });
+  }
+
+  async function approve(ruleId: string): Promise<MutationResult> {
+    const panel = await loadIssueReviewState(ctxIssue1, jira, kvs);
+    const view = panel.rules?.find(rule => rule.ruleId === ruleId);
+    assert.ok(view?.currentDigest);
+    return recordBaseline(ctxIssue1, jira, kvs, {
+      ruleId, viewedDigest: view.currentDigest, expectedGeneration: 1, expectedRevision: 0,
+      operationId: `register-${ruleId}`, evidenceRef: 'SYNTHETIC',
+      observations: [{ input: 7, observedResult: true }]
+    });
+  }
+
+  for (let n = 1; n < 32; n += 1) {
+    setRows(`R${n}`);
+    assert.equal((await approve(`R${n}`)).status, 'ok');
+  }
+  setRows('R32', 'R33');
+  const results = await Promise.all([approve('R32'), approve('R33')]);
+  assert.deepEqual(results.map(result => result.status).sort(), ['capacity_exceeded', 'ok']);
+  const declined = results[0].status === 'capacity_exceeded' ? 'R32' : 'R33';
+  const accepted = declined === 'R32' ? 'R33' : 'R32';
+  assert.match(results.find(result => result.status === 'capacity_exceeded')?.message ?? '', /32/);
+  assert.equal((await approve(declined)).status, 'capacity_exceeded');
+  assert.equal((await approve(accepted)).status, 'idempotent');
+
+  setRows(declined);
+  const after = await loadIssueReviewState(ctxIssue1, jira, kvs);
+  assert.equal(after.rules?.find(rule => rule.ruleId === declined)?.status, 'No baseline');
+  assert.equal(after.rules?.filter(rule => rule.status === 'Removed').length, 32);
+  assert.equal(after.rules?.find(rule => rule.ruleId === accepted)?.status, 'Removed');
+});
+
+test('C3 concurrent registrations retain all IDs after repeated contention and reuse the same ID slot', async () => {
+  const kvs = new InMemoryKvs();
+  const ids = Array.from({ length: 12 }, (_, index) => `R${index + 1}`);
+  await Promise.all([...ids, ...ids].map(id => ensureRuleRegistered(kvs, 'scope', 1, id)));
+  assert.deepEqual(new Set(await listRegisteredRuleIds(kvs, 'scope', 1)), new Set(ids));
+
+  // A duplicate allocation in the race above would leave too few slots for these IDs.
+  for (let n = 13; n <= 32; n += 1) {
+    await ensureRuleRegistered(kvs, 'scope', 1, `R${n}`);
+  }
+  await ensureRuleRegistered(kvs, 'scope', 1, 'R1');
+  assert.equal((await listRegisteredRuleIds(kvs, 'scope', 1)).length, 32);
+  await assert.rejects(ensureRuleRegistered(kvs, 'scope', 1, 'R33'), /32/);
+  await ensureRuleRegistered(kvs, 'scope', 2, 'R33');
+  assert.deepEqual(await listRegisteredRuleIds(kvs, 'scope', 2), ['R33']);
 });

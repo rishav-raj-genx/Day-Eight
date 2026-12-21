@@ -1,15 +1,19 @@
 import type { RuleReviewView } from '../domain/review';
-import type { Comparator } from '../domain/types';
+import { type Comparator, MAX_LABEL_LENGTH } from '../domain/types';
 import { evaluatePredicate } from '../domain/compare';
 
 export const SAMPLE_BLOCK = 'Acceptance checks\nRET | Refund allowed | age_days <= 7\nSHIP | Free shipping | basket_cents >= 5000\nEnd checks';
 
 export function authorRule(id: string, label: string, variable: string, operator: Comparator, threshold: string): string {
+  const outcome = label.trim();
+  if (outcome.length > MAX_LABEL_LENGTH) {
+    throw new Error(`Use a label of at most ${MAX_LABEL_LENGTH} characters.`);
+  }
   if (!/^[A-Z][A-Z0-9_]{0,15}$/.test(id) || !/^[a-z][a-z0-9_]*$/.test(variable) ||
-      !label.trim() || /[|\r\n]/.test(label) || !/^(0|[1-9][0-9]*)$/.test(threshold) || Number(threshold) > 1_000_000) {
+      !outcome || /[|\r\n]/.test(label) || !/^(0|[1-9][0-9]*)$/.test(threshold) || Number(threshold) > 1_000_000) {
     throw new Error('Use an uppercase ID, plain label, lowercase variable and whole threshold 0–1,000,000.');
   }
-  return `${id} | ${label.trim()} | ${variable} ${operator} ${threshold}`;
+  return `${id} | ${outcome} | ${variable} ${operator} ${threshold}`;
 }
 
 export function reviewNote(view: RuleReviewView): string {

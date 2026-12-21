@@ -68,3 +68,10 @@ test('D3 unseen ID and threshold: strict change, equivalent edit, renamed unit a
   assert.equal(invalid.issues.find(issue => issue.code === 'duplicate_id')?.lineNumber, 2);
   assert.match(reviewNote(evaluateRuleReview(parse('CABIN | Cabin bag allowed | weight_grams < 9217'), null)), /Manual review required/);
 });
+
+test('D2 author accepts an 80-character trimmed label and refuses 81 before generating a line', () => {
+  const label = 'A'.repeat(80);
+  const line = authorRule('LIMIT', `  ${label}  `, 'age_days', '<=', '10');
+  assert.equal(parse(line).label, label);
+  assert.throws(() => authorRule('LIMIT', `${label}B`, 'age_days', '<=', '10'), /80/);
+});

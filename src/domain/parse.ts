@@ -4,6 +4,7 @@ import {
   Comparator,
   DOMAIN_MAX,
   DOMAIN_MIN,
+  MAX_LABEL_LENGTH,
   MAX_RULES,
   ParsedRule,
   ParseIssue,
@@ -248,14 +249,14 @@ function parseSingleRow(line: ExtractedLine, lineNumber: number): { rule?: Parse
     };
   }
 
-  if (label.length === 0 || label.length > 80) {
+  if (label.length === 0 || label.length > MAX_LABEL_LENGTH) {
     return {
       issue: {
         code: 'invalid_label',
         lineNumber,
         rawLine: raw,
         ruleId: id,
-        message: `Rule ${id} on line ${lineNumber} needs a short non-empty label (1–80 characters).`,
+        message: `Rule ${id} on line ${lineNumber} needs a short non-empty label (1–${MAX_LABEL_LENGTH} characters).`,
         repair: 'Provide a concise outcome label between the two | separators.'
       }
     };

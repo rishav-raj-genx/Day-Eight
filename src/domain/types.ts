@@ -1,6 +1,7 @@
 export const DOMAIN_MIN = 0;
 export const DOMAIN_MAX = 1_000_000;
 export const MAX_RULES = 12;
+export const MAX_LABEL_LENGTH = 80;
 export const MAX_EXAMPLES_PER_RULE = 8;
 
 export type Comparator = '<' | '<=' | '>' | '>=' | '==' | '!=';
